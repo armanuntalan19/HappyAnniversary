@@ -38,14 +38,12 @@ function initVinyl() {
   // Only the pause button keeps the song silent.
   let userPaused = false;
   let onScreen = false;
-  let primed = false;
   const songSection = document.getElementById('sec3');
   const hint = document.getElementById('songHint');
 
   // The button and disc follow what the audio is really doing.
   audio.addEventListener('playing', () => {
     if (audio.muted) return;
-    primed = true;
     disc.classList.add('playing');
     setIcon(true);
     hint.hidden = true;
@@ -79,21 +77,28 @@ function initVinyl() {
     timeEl.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
   });
 
-  // A tap anywhere starts the song if it is on screen. If it is not,
-  // the tap unlocks the audio so it can start by itself later.
-  function onGesture(e) {
-    if (userPaused || !audio.paused || playBtn.contains(e.target)) return;
-    if (onScreen) { play(); return; }
-    if (primed) return;
-    audio.muted = true;
-    const p = audio.play();
-    if (p) p.then(() => {
-      primed = true;
+  // "Tap to open" screen: this tap unlocks the sound, so the song can
+  // start by itself when its section comes on screen.
+  const gate = document.getElementById('openGate');
+  if (gate) {
+    document.body.style.overflow = 'hidden';
+    gate.addEventListener('click', e => {
+      e.stopPropagation();
+      gate.remove();
+      document.body.style.overflow = '';
       if (onScreen) { play(); return; }
+      audio.muted = false;
+      const p = audio.play();   // start and stop at once: silent, but unlocked
       audio.pause();
       audio.currentTime = 0;
-      audio.muted = false;
-    }).catch(() => {});
+      if (p) p.catch(() => {});
+    });
+  }
+
+  // Backup: if the sound is still blocked, a tap starts it.
+  function onGesture(e) {
+    if (userPaused || !onScreen || !audio.paused || playBtn.contains(e.target)) return;
+    play();
   }
   ['touchend', 'click', 'keydown'].forEach(evt => document.addEventListener(evt, onGesture));
 
