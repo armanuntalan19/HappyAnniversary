@@ -77,24 +77,6 @@ function initVinyl() {
     timeEl.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
   });
 
-  // "Tap to open" screen: this tap unlocks the sound, so the song can
-  // start by itself when its section comes on screen.
-  const gate = document.getElementById('openGate');
-  if (gate) {
-    document.body.style.overflow = 'hidden';
-    gate.addEventListener('click', e => {
-      e.stopPropagation();
-      gate.remove();
-      document.body.style.overflow = '';
-      if (onScreen) { play(); return; }
-      audio.muted = false;
-      const p = audio.play();   // start and stop at once: silent, but unlocked
-      audio.pause();
-      audio.currentTime = 0;
-      if (p) p.catch(() => {});
-    });
-  }
-
   // Backup: if the sound is still blocked, a tap starts it.
   function onGesture(e) {
     if (userPaused || !onScreen || !audio.paused || playBtn.contains(e.target)) return;

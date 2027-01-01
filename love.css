@@ -842,13 +842,3 @@ html, body {
 
 /* taller frames so the portrait photos are not cut off */
 .love-img-wrap .pf-mat { aspect-ratio: 4/5; }
-
-/* "Tap to open" screen */
-.open-gate {
-  position: fixed; inset: 0; z-index: 10000; width: 100%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
-  border: none; cursor: pointer; background: var(--s1-bg); color: var(--rose-deep);
-}
-.og-icon  { font-size: 4.5rem; animation: floatB 3s ease-in-out infinite; }
-.og-title { font-family: 'Great Vibes', cursive; font-size: clamp(2.4rem, 9vw, 3.6rem); }
-.og-hint  { font-family: 'Jost', sans-serif; font-size: 0.8rem; letter-spacing: 3px; text-transform: uppercase; opacity: 0.7; }
