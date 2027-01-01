@@ -32,49 +32,39 @@ function initVinyl() {
     playIcon.classList.toggle('icon-play', !isPlaying);
   }
 
-  // No persistence on purpose: every fresh open/refresh of the site
-  // should start the song from 0:00, never resume a previous position.
+  // Every fresh open or refresh starts the song from 0:00.
   audio.currentTime = 0;
 
-  // True only when the visitor themselves hits the pause button — this is
-  // the ONLY thing that's allowed to keep the song silent. Scrolling away
-  // from the section, switching tabs, etc. never sets this, so playback
-  // (once started) keeps going until the visitor chooses to pause it.
+  // Only the pause button keeps the song silent.
   let userPaused = false;
+  let onScreen = false;
+  let primed = false;
+  const songSection = document.getElementById('sec3');
+  const hint = document.getElementById('songHint');
 
-  function markPlaying() {
+  // The button and disc follow what the audio is really doing.
+  audio.addEventListener('playing', () => {
+    if (audio.muted) return;
+    primed = true;
     disc.classList.add('playing');
     setIcon(true);
-  }
-
-  function markPaused() {
+    hint.hidden = true;
+  });
+  audio.addEventListener('pause', () => {
     disc.classList.remove('playing');
     setIcon(false);
+  });
+
+  function play() {
+    audio.muted = false;
+    const p = audio.play();
+    // Browsers block sound until the visitor has tapped the page once.
+    if (p) p.catch(() => { if (audio.paused) hint.hidden = false; });
   }
 
-  function setPlay(state) {
-    if (state) {
-      userPaused = false;
-      audio.muted = false;
-      audio.play().then(() => {
-        markPlaying();
-        started = true;
-        unlocked = true;
-        deactivateUnlockListeners();
-      }).catch(() => startMutedFallback());
-    } else {
-      userPaused = true;
-      audio.pause();
-      markPaused();
-    }
-  }
-
-  playBtn.addEventListener('click', () => setPlay(audio.paused));
-
-  audio.addEventListener('timeupdate', () => {
-    if (!audio.duration) return;
-    fill.style.width = (audio.currentTime / audio.duration * 100) + '%';
-    timeEl.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
+  playBtn.addEventListener('click', () => {
+    if (audio.paused) { userPaused = false; play(); }
+    else { userPaused = true; audio.pause(); }
   });
 
   bar.addEventListener('click', e => {
@@ -83,97 +73,37 @@ function initVinyl() {
     audio.currentTime = ((e.clientX - r.left) / r.width) * audio.duration;
   });
 
-  // Autoplay the FIRST time the song section scrolls into view. The only
-  // thing that can keep the music silent afterwards is the visitor
-  // explicitly hitting the pause button (userPaused === true) — scrolling
-  // away and back, tab switches, page refreshes, etc. never stop it once
-  // it has started.
-  //
-  // IMPORTANT: Chrome ALWAYS allows a MUTED play() to start, with or
-  // without a prior user gesture. It only blocks UNMUTED autoplay when
-  // there's no recent user activation — which is exactly what happens on
-  // a hard refresh (a reload carries no "gesture" with it, unlike the
-  // swipe/click that first navigates here from the cover page). So we
-  // always start muted first (guaranteed to succeed) and immediately try
-  // to escalate to sound. If that escalation is blocked, we keep the
-  // muted playback running (disc still spins, progress still ticks) and
-  // unmute on the visitor's next gesture — but ONLY a gesture that
-  // happens on the song section itself, while it's actually on screen.
-  // Interacting with some other part of the site, far from this
-  // section, should never be what turns the sound on.
-  const songSection = document.getElementById('sec3');
-  let started = false;
-  let unlocked = false;
-  let listenersActive = false;
-  const unlockEvents = ['pointerdown', 'touchend', 'click', 'keydown', 'wheel'];
+  audio.addEventListener('timeupdate', () => {
+    if (!audio.duration) return;
+    fill.style.width = (audio.currentTime / audio.duration * 100) + '%';
+    timeEl.textContent = fmt(audio.currentTime) + ' / ' + fmt(audio.duration);
+  });
 
-  function tryUnlock() {
-    if (unlocked || userPaused) return;
-    audio.muted = false;
-    const p = audio.play();
-    const done = () => { unlocked = true; markPlaying(); deactivateUnlockListeners(); };
-    if (p && p.then) p.then(done).catch(() => { audio.muted = true; });
-    else done();
-  }
-
-  function activateUnlockListeners() {
-    if (listenersActive || unlocked || !songSection) return;
-    listenersActive = true;
-    unlockEvents.forEach(evt => songSection.addEventListener(evt, tryUnlock, { passive: true }));
-  }
-
-  function deactivateUnlockListeners() {
-    if (!listenersActive || !songSection) return;
-    listenersActive = false;
-    unlockEvents.forEach(evt => songSection.removeEventListener(evt, tryUnlock));
-  }
-
-  function startMutedFallback() {
-    if (started || userPaused) return;
+  // A tap anywhere starts the song if it is on screen. If it is not,
+  // the tap unlocks the audio so it can start by itself later.
+  function onGesture(e) {
+    if (userPaused || !audio.paused || playBtn.contains(e.target)) return;
+    if (onScreen) { play(); return; }
+    if (primed) return;
     audio.muted = true;
     const p = audio.play();
-    const onStarted = () => {
-      started = true;
-      markPlaying();
-      tryUnlock();               // try immediately — we're on the section right now
-      if (!unlocked) activateUnlockListeners(); // else wait for a gesture, but only on this section
-    };
-    if (p && p.then) {
-      p.then(onStarted).catch(() => {
-        // Even muted autoplay was blocked (very rare) — retry the next
-        // time the visitor interacts with the song section.
-        if (songSection) {
-          const retry = () => { songSection.removeEventListener('pointerdown', retry); songSection.removeEventListener('touchend', retry); startMutedFallback(); };
-          songSection.addEventListener('pointerdown', retry, { once: true, passive: true });
-          songSection.addEventListener('touchend', retry, { once: true, passive: true });
-        }
-      });
-    } else {
-      onStarted();
-    }
+    if (p) p.then(() => {
+      primed = true;
+      if (onScreen) { play(); return; }
+      audio.pause();
+      audio.currentTime = 0;
+      audio.muted = false;
+    }).catch(() => {});
   }
+  ['touchend', 'click', 'keydown'].forEach(evt => document.addEventListener(evt, onGesture));
 
-  function attemptAutoplay() {
-    if (started || userPaused) return; // never override an explicit pause or double-start
-    startMutedFallback();
-  }
-
-  // Watch the song section: start playback (and arm the sound-unlock
-  // listeners) whenever it's on screen; disarm those listeners the
-  // moment it scrolls out of view, so a gesture elsewhere on the site
-  // can never be what turns the sound on.
   if (songSection) {
-    const obs = new IntersectionObserver(entries => {
+    new IntersectionObserver(entries => {
       entries.forEach(e => {
-        if (e.isIntersecting) {
-          attemptAutoplay();
-          if (started && !unlocked) activateUnlockListeners();
-        } else {
-          deactivateUnlockListeners();
-        }
+        onScreen = e.isIntersecting && e.intersectionRatio >= 0.4;
+        if (onScreen && !userPaused && audio.paused) play();
       });
-    }, { threshold: 0.4 });
-    obs.observe(songSection);
+    }, { threshold: [0, 0.4] }).observe(songSection);
   }
 }
 
